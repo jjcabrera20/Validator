@@ -52,7 +52,8 @@ export function usePyxformWorker() {
       message: 'Starting XLSForm WebAssembly engine...',
     });
 
-    const worker = new Worker('/pyxform-worker.js');
+    const workerUrl = `${import.meta.env.BASE_URL}pyxform-worker.js`;
+    const worker = new Worker(workerUrl);
     workerRef.current = worker;
 
     worker.onmessage = (event) => {
