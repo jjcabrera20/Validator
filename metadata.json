@@ -1,0 +1,6 @@
+{
+  "name": "KoboToolbox XLSForm Online",
+  "description": "Zero-backend browser XLSForm validator, XForm XML converter, and interactive form preview powered by pyxform WebAssembly for KoboToolbox Support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
