@@ -8,7 +8,6 @@ import {
   Upload,
 } from 'lucide-react';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
-import { EmbedGuideModal } from './components/EmbedGuideModal';
 import { XmlViewer } from './components/XmlViewer';
 import { usePyxformWorker } from './hooks/usePyxformWorker';
 import { transformXForm } from './utils/enketoTransform';
@@ -37,9 +36,8 @@ export default function App() {
 
   const [isDragging, setIsDragging] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('diagnostics');
-  const [embedModalOpen, setEmbedModalOpen] = useState(false);
 
-  const [embedMode, setEmbedMode] = useState<boolean>(() => {
+  const [embedMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     return params.get('embed') === '1';
@@ -421,26 +419,9 @@ export default function App() {
         <footer className="border-t border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4 text-xs text-slate-500">
             <span>KoboToolbox Support XLSForm Utility · Client-side pyxform &amp; WebForms</span>
-            <button
-              type="button"
-              onClick={() => setEmbedModalOpen(true)}
-              className="font-medium text-[#1D6FD6] hover:underline"
-            >
-              Get Sphinx / iframe embed code
-            </button>
           </div>
         </footer>
       )}
-
-      <EmbedGuideModal
-        isOpen={embedModalOpen}
-        onClose={() => setEmbedModalOpen(false)}
-        embedMode={embedMode}
-        onToggleEmbedPreview={() => {
-          setEmbedMode((v) => !v);
-          setEmbedModalOpen(false);
-        }}
-      />
     </div>
   );
 }

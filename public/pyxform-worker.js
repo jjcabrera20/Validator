@@ -75,8 +75,13 @@ async function initEngine() {
     await pyodide.loadPackage('micropip');
     const micropip = pyodide.pyimport('micropip');
 
-    postStage('booting', 70, 'Installing pyxform, openpyxl, and xlrd...');
-    await micropip.install(['openpyxl', 'xlrd', 'defusedxml', 'pyxform']);
+    postStage('booting', 70, 'Installing pyxform 3.0.0, openpyxl, and xlrd...');
+    await micropip.install([
+      'openpyxl==3.1.3',
+      'xlrd==2.0.1',
+      'defusedxml==0.7.1',
+      'pyxform==3.0.0',
+    ]);
 
     postStage('booting', 92, 'Preparing XLSForm compiler...');
     await pyodide.runPythonAsync(`
@@ -93,6 +98,13 @@ try:
 except ImportError:
     modern_convert = None
 
+def _is_nonempty_cell(val):
+    if val is None:
+        return False
+    if isinstance(val, str):
+        return bool(val.strip())
+    return True
+
 def _inspect_sheets(input_path):
     sheets = []
     ext = os.path.splitext(input_path)[1].lower()
@@ -102,16 +114,44 @@ def _inspect_sheets(input_path):
             wb = openpyxl.load_workbook(input_path, read_only=True, data_only=True)
             for name in wb.sheetnames:
                 ws = wb[name]
-                rows = ws.max_row or 0
-                cols = ws.max_column or 0
-                sheets.append({"name": str(name), "rows": int(rows), "columns": int(cols)})
+                non_empty_rows = 0
+                non_empty_cols = set()
+                for row in ws.iter_rows(values_only=True):
+                    row_has_data = False
+                    for col_idx, val in enumerate(row):
+                        if _is_nonempty_cell(val):
+                            row_has_data = True
+                            non_empty_cols.add(col_idx)
+                    if row_has_data:
+                        non_empty_rows += 1
+                sheets.append({
+                    "name": str(name),
+                    "rows": int(non_empty_rows),
+                    "columns": int(len(non_empty_cols)),
+                })
             wb.close()
         elif ext == '.xls':
             import xlrd
             wb = xlrd.open_workbook(input_path)
+            empty_ctypes = (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK)
             for name in wb.sheet_names():
                 ws = wb.sheet_by_name(name)
-                sheets.append({"name": str(name), "rows": int(ws.nrows), "columns": int(ws.ncols)})
+                non_empty_rows = 0
+                non_empty_cols = set()
+                for r_idx in range(ws.nrows):
+                    row_has_data = False
+                    for c_idx in range(ws.ncols):
+                        cell = ws.cell(r_idx, c_idx)
+                        if cell.ctype not in empty_ctypes and _is_nonempty_cell(cell.value):
+                            row_has_data = True
+                            non_empty_cols.add(c_idx)
+                    if row_has_data:
+                        non_empty_rows += 1
+                sheets.append({
+                    "name": str(name),
+                    "rows": int(non_empty_rows),
+                    "columns": int(len(non_empty_cols)),
+                })
     except Exception:
         pass
     return sheets
