@@ -1,26 +1,35 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Form } from 'enketo-core';
-import { transform } from 'enketo-transformer/web';
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Code2,
   Loader2,
   RotateCcw,
 } from 'lucide-react';
+import { transformXForm, WorkerXsltFn } from '../utils/enketoTransform';
 import '../styles/enketo-theme.scss';
 
 interface EnketoPreviewProps {
   xml: string;
   fileName: string;
+  transformXslt?: WorkerXsltFn;
 }
 
-export const EnketoPreview: React.FC<EnketoPreviewProps> = ({ xml, fileName }) => {
+export const EnketoPreview: React.FC<EnketoPreviewProps> = ({
+  xml,
+  fileName,
+  transformXslt,
+}) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const formInstanceRef = useRef<Form | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [renderErrorDetail, setRenderErrorDetail] = useState<string | null>(null);
+  const [showErrorDetail, setShowErrorDetail] = useState(false);
   const [loadWarnings, setLoadWarnings] = useState<string[]>([]);
   const [transformerVersion, setTransformerVersion] = useState<string>('');
   const [validationState, setValidationState] = useState<{
@@ -30,88 +39,119 @@ export const EnketoPreview: React.FC<EnketoPreviewProps> = ({ xml, fileName }) =
   const [instanceXml, setInstanceXml] = useState<string | null>(null);
   const [mountKey, setMountKey] = useState(0);
 
-  const mountEnketoForm = useCallback(async () => {
-    const container = hostRef.current;
-    if (!container || !xml) return;
-
-    setIsLoading(true);
-    setRenderError(null);
-    setLoadWarnings([]);
-    setValidationState(null);
-    setInstanceXml(null);
+  const cleanupFormInstance = useCallback(() => {
+    const existing = formInstanceRef.current;
     formInstanceRef.current = null;
-
-    try {
-      const transformed = await transform({
-        xform: xml,
-        markdown: true,
-      });
-
-      if (!hostRef.current) return;
-
-      setTransformerVersion(transformed.transformerVersion || '');
-
-      // Build Enketo expected article.paper wrapper with language selector + pages footer
-      hostRef.current.innerHTML = `
-        <div class="main">
-          <article class="paper">
-            <header class="form-header clearfix">
-              <span class="form-language-selector hide"><span>Language</span></span>
-              <nav class="pages-toc hide" role="navigation">
-                <label for="toc-toggle"></label>
-                <input type="checkbox" id="toc-toggle" class="ignore" value="show" />
-                <ul class="pages-toc__list"></ul>
-                <div class="pages-toc__overlay"></div>
-              </nav>
-            </header>
-            <div class="enketo-form-slot"></div>
-            <section class="form-footer">
-              <a href="#" class="btn btn-default previous-page disabled">Back</a>
-              <a href="#" class="btn btn-primary next-page disabled">Next</a>
-            </section>
-          </article>
-        </div>
-      `;
-
-      const slot = hostRef.current.querySelector('.enketo-form-slot');
-      if (!slot) {
-        throw new Error('Failed to create Enketo form container.');
+    if (existing) {
+      try {
+        existing.resetView();
+      } catch {
+        // Ignore cleanup errors if DOM was already cleared
       }
-      slot.innerHTML = transformed.form;
-
-      const formEl = slot.querySelector('form') as HTMLFormElement | null;
-      if (!formEl) {
-        throw new Error('Enketo transformer did not produce a valid <form> element.');
-      }
-
-      const enketoForm = new Form(formEl, {
-        modelStr: transformed.model,
-      });
-
-      const loadErrors = enketoForm.init() || [];
-      formInstanceRef.current = enketoForm;
-
-      if (loadErrors.length > 0) {
-        setLoadWarnings(loadErrors);
-      }
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Unable to transform and render XForm in Enketo.';
-      setRenderError(message);
-    } finally {
-      setIsLoading(false);
     }
-  }, [xml]);
+    if (hostRef.current) {
+      hostRef.current.innerHTML = '';
+    }
+  }, []);
+
+  const mountWebForm = useCallback(
+    async (isCancelled: () => boolean) => {
+      const container = hostRef.current;
+      if (!container || !xml) return;
+
+      setIsLoading(true);
+      setRenderError(null);
+      setRenderErrorDetail(null);
+      setShowErrorDetail(false);
+      setLoadWarnings([]);
+      setValidationState(null);
+      setInstanceXml(null);
+      cleanupFormInstance();
+
+      try {
+        const transformed = await transformXForm(xml, transformXslt);
+
+        if (isCancelled() || !hostRef.current) return;
+
+        setTransformerVersion(transformed.transformerVersion || '');
+
+        hostRef.current.innerHTML = `
+          <div class="main">
+            <article class="paper">
+              <header class="form-header clearfix">
+                <span class="form-language-selector hide"><span>Language</span></span>
+                <nav class="pages-toc hide" role="navigation">
+                  <label for="toc-toggle"></label>
+                  <input type="checkbox" id="toc-toggle" class="ignore" value="show" />
+                  <ul class="pages-toc__list"></ul>
+                  <div class="pages-toc__overlay"></div>
+                </nav>
+              </header>
+              <div class="enketo-form-slot"></div>
+              <section class="form-footer">
+                <a href="#" class="btn btn-default previous-page disabled">Back</a>
+                <a href="#" class="btn btn-primary next-page disabled">Next</a>
+              </section>
+            </article>
+          </div>
+        `;
+
+        const slot = hostRef.current.querySelector('.enketo-form-slot');
+        if (!slot) {
+          throw new Error('Failed to create WebForms container.');
+        }
+        slot.innerHTML = transformed.form;
+
+        const formEl = slot.querySelector('form') as HTMLFormElement | null;
+        if (!formEl) {
+          throw new Error('WebForms transformer did not produce a valid <form> element.');
+        }
+
+        const webForm = new Form(formEl, {
+          modelStr: transformed.model,
+        });
+
+        const loadErrors = webForm.init() || [];
+        if (isCancelled()) {
+          try {
+            webForm.resetView();
+          } catch {
+            // Ignore
+          }
+          return;
+        }
+
+        formInstanceRef.current = webForm;
+
+        if (loadErrors.length > 0) {
+          setLoadWarnings(loadErrors);
+        }
+      } catch (err) {
+        if (isCancelled()) return;
+        console.error('WebForms Preview Error:', err);
+        const message =
+          err instanceof Error ? err.message : 'Unable to transform and render XForm in WebForms.';
+        setRenderError(message);
+        if (err instanceof Error && err.stack) {
+          setRenderErrorDetail(err.stack);
+        }
+      } finally {
+        if (!isCancelled()) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [xml, transformXslt, cleanupFormInstance]
+  );
 
   useEffect(() => {
-    mountEnketoForm();
+    let cancelled = false;
+    mountWebForm(() => cancelled);
     return () => {
-      formInstanceRef.current = null;
-      if (hostRef.current) {
-        hostRef.current.innerHTML = '';
-      }
+      cancelled = true;
+      cleanupFormInstance();
     };
-  }, [mountEnketoForm, mountKey]);
+  }, [mountWebForm, mountKey, cleanupFormInstance]);
 
   const handleValidate = async () => {
     const form = formInstanceRef.current;
@@ -139,15 +179,15 @@ export const EnketoPreview: React.FC<EnketoPreviewProps> = ({ xml, fileName }) =
 
   return (
     <div className="space-y-4">
-      {/* Enketo Preview Toolbar */}
+      {/* WebForms Preview Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-[#001C5A] truncate">
-            Enketo Web Form Preview · {fileName}
+            WebForms Preview · {fileName}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Powered by enketo-core &amp; enketo-transformer
-            {transformerVersion ? ` v${transformerVersion}` : ''}
+            Interactive client-side WebForms preview
+            {transformerVersion ? ` · v${transformerVersion}` : ''}
           </p>
         </div>
 
@@ -199,12 +239,12 @@ export const EnketoPreview: React.FC<EnketoPreviewProps> = ({ xml, fileName }) =
           {validationState.valid ? (
             <>
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>Enketo validation passed — all required fields and constraints are satisfied.</span>
+              <span>WebForms validation passed — all required fields and constraints are satisfied.</span>
             </>
           ) : (
             <>
               <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-              <span>Enketo found validation errors. Check the highlighted questions below.</span>
+              <span>WebForms found validation errors. Check the highlighted questions below.</span>
             </>
           )}
         </div>
@@ -212,7 +252,7 @@ export const EnketoPreview: React.FC<EnketoPreviewProps> = ({ xml, fileName }) =
 
       {loadWarnings.length > 0 && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 space-y-1">
-          <p className="font-semibold">Enketo Initialization Notices:</p>
+          <p className="font-semibold">WebForms Initialization Notices:</p>
           <ul className="list-disc pl-4 space-y-0.5">
             {loadWarnings.map((w, idx) => (
               <li key={idx}>{w}</li>
@@ -224,16 +264,37 @@ export const EnketoPreview: React.FC<EnketoPreviewProps> = ({ xml, fileName }) =
       {isLoading && (
         <div className="flex items-center justify-center gap-2.5 rounded-lg border border-slate-200 bg-white py-12 text-sm text-slate-600">
           <Loader2 className="h-4 w-4 animate-spin text-[#1D6FD6]" />
-          <span>Transforming XForm and initializing Enketo engine...</span>
+          <span>Transforming XForm and initializing WebForms...</span>
         </div>
       )}
 
       {renderError && (
         <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
           <AlertCircle className="h-4 w-4 text-rose-600 mt-0.5 shrink-0" />
-          <div>
-            <p className="font-semibold">Enketo Preview Error</p>
-            <p className="mt-1 font-mono text-xs">{renderError}</p>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">WebForms Preview Error</p>
+            <p className="mt-1 font-mono text-xs break-words">{renderError}</p>
+            {renderErrorDetail && (
+              <div className="mt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowErrorDetail((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-rose-800 hover:text-rose-950"
+                >
+                  {showErrorDetail ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                  {showErrorDetail ? 'Hide diagnostic details' : 'Show diagnostic details'}
+                </button>
+                {showErrorDetail && (
+                  <pre className="mt-2 rounded border border-rose-200 bg-slate-900 p-3 font-mono text-[11px] text-rose-200 overflow-x-auto max-h-56 whitespace-pre-wrap break-all">
+                    {renderErrorDetail}
+                  </pre>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -250,7 +311,7 @@ export const EnketoPreview: React.FC<EnketoPreviewProps> = ({ xml, fileName }) =
           <div className="rounded-lg border border-slate-200 bg-slate-900 p-4 text-slate-100 self-start">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-3">
               <span className="text-xs font-medium text-slate-300">
-                Enketo Model Instance XML
+                WebForms Model Instance XML
               </span>
               <button
                 type="button"

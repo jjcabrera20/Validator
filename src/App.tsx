@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle,
-  CheckCircle2,
   Code2,
   Eye,
   FileCheck2,
   FileSpreadsheet,
   Loader2,
-  RefreshCw,
   Upload,
 } from 'lucide-react';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
@@ -24,8 +21,8 @@ export default function App() {
     isCompiling,
     result,
     compileFile,
+    transformXslt,
     resetResult,
-    retryInit,
   } = usePyxformWorker();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -99,125 +96,16 @@ export default function App() {
 
   return (
     <div ref={rootRef} className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col">
-      {/* Top Bar Contract (Standalone) vs Compact Embed Header */}
-      {!embedMode ? (
-        <header className="border-b border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
-            <a
-              href="#validator"
-              className="text-lg font-bold tracking-tight text-[#001C5A] whitespace-nowrap shrink-0"
-            >
-              KoboToolbox XLSForm
-            </a>
-
-            <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-              <a
-                href="#validator"
-                className="hover:text-[#001C5A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-              >
-                Validator
-              </a>
-              <a
-                href="#guide"
-                className="hover:text-[#001C5A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-              >
-                XLSForm Guide
-              </a>
-              <button
-                type="button"
-                onClick={() => setEmbedModalOpen(true)}
-                className="hover:text-[#001C5A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-              >
-                Embed Setup
-              </button>
-            </nav>
-
-            <div className="flex items-center shrink-0">
-              <button
-                type="button"
-                onClick={() => setEmbedModalOpen(true)}
-                className="rounded-lg bg-[#001C5A] px-4 py-2 text-xs font-medium text-white hover:bg-[#002880] transition-colors whitespace-nowrap shrink-0"
-              >
-                Embed Snippet
-              </button>
-            </div>
-          </div>
-        </header>
-      ) : (
-        <div className="border-b border-slate-200 bg-white px-5 py-3 flex items-center justify-between gap-4">
-          <span className="text-sm font-bold text-[#001C5A] whitespace-nowrap">
-            KoboToolbox XLSForm Validator
-          </span>
-          <button
-            type="button"
-            onClick={() => setEmbedMode(false)}
-            className="text-xs font-medium text-[#1D6FD6] hover:underline whitespace-nowrap shrink-0"
-          >
-            Exit Embed Preview
-          </button>
-        </div>
-      )}
-
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8 space-y-10">
         {/* Hero & Upload Workbench */}
         <section id="validator" className="space-y-6">
           {!embedMode && (
             <div className="max-w-3xl space-y-2">
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#001C5A] [text-wrap:balance]">
-                Validate, Convert, and Preview XLSForms with Enketo
+                Validate, Convert, and Preview XLSForms with WebForms
               </h1>
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                Runs the official ODK and KoboToolbox <code className="font-mono text-xs text-[#001C5A]">pyxform</code> compiler locally via WebAssembly and renders your form directly in Enketo. Spreadsheets never leave your browser.
-              </p>
             </div>
           )}
-
-          {/* Engine Runtime Readiness Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
-            <div className="flex items-center gap-3 text-xs text-slate-600">
-              {engineState.status === 'booting' && (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-[#1D6FD6] shrink-0" />
-                  <span className="font-medium text-slate-800">{engineState.message}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-slate-500">
-                    {engineState.progress}%
-                  </span>
-                </>
-              )}
-              {engineState.status === 'ready' && (
-                <>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                  <span className="font-medium text-slate-800">
-                    Browser compiler ready
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-500">
-                    pyxform {engineState.pyxformVersion || ''}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-slate-500">Enketo Core preview enabled</span>
-                </>
-              )}
-              {engineState.status === 'error' && (
-                <>
-                  <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-                  <span className="font-medium text-rose-800">{engineState.message}</span>
-                </>
-              )}
-            </div>
-
-            {engineState.status === 'error' && (
-              <button
-                type="button"
-                onClick={retryInit}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Retry Engine
-              </button>
-            )}
-          </div>
 
           {/* Dropzone Card */}
           <div
@@ -262,7 +150,7 @@ export default function App() {
                     : 'Drop an XLSForm (.xlsx or .xls) here'}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Converts survey, choices, and settings sheets into ODK XForm XML
+                  Converts survey, choices, and settings sheets into XForm XML
                 </p>
               </div>
 
@@ -356,7 +244,7 @@ export default function App() {
                     }`}
                   >
                     <Eye className="h-3.5 w-3.5" />
-                    Preview in Enketo
+                    Preview in WebForms
                   </button>
 
                   <button
@@ -387,7 +275,11 @@ export default function App() {
                 )}
 
                 {activeTab === 'preview' && result.xml && (
-                  <EnketoPreview xml={result.xml} fileName={result.fileName} />
+                  <EnketoPreview
+                    xml={result.xml}
+                    fileName={result.fileName}
+                    transformXslt={transformXslt}
+                  />
                 )}
 
                 {activeTab === 'xml' && result.xml && (
@@ -456,7 +348,7 @@ export default function App() {
       {!embedMode && (
         <footer className="border-t border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4 text-xs text-slate-500">
-            <span>KoboToolbox Support XLSForm Utility · Client-side pyxform &amp; Enketo</span>
+            <span>KoboToolbox Support XLSForm Utility · Client-side pyxform &amp; WebForms</span>
             <button
               type="button"
               onClick={() => setEmbedModalOpen(true)}

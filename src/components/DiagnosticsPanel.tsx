@@ -31,7 +31,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             <CheckCircle2 className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
             <div>
               <h3 className="text-sm font-semibold text-emerald-950">
-                Valid XLSForm compiled to ODK XForm XML
+                Valid XLSForm compiled to XForm XML
               </h3>
               <p className="text-xs text-emerald-800 mt-1">
                 {result.warnings.length === 0
@@ -49,7 +49,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
               onClick={onOpenPreview}
               className="rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100/60 transition-colors whitespace-nowrap"
             >
-              Preview in Enketo
+              Preview in WebForms
             </button>
             <button
               type="button"

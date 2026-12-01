@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hasWorkingNativeXslt } from '../shims/xsltFallback';
 import { CompilationResult, EngineState } from '../types/xlsform';
 import { parseDiagnosticString } from '../utils/diagnosticsParser';
 
@@ -9,10 +10,18 @@ interface PendingJob {
   buffer: ArrayBuffer;
 }
 
+interface PendingXsltRequest {
+  resolve: (res: { formHtml: string; modelXml: string }) => void;
+  reject: (err: Error) => void;
+}
+
 export function usePyxformWorker() {
   const workerRef = useRef<Worker | null>(null);
   const pendingJobRef = useRef<PendingJob | null>(null);
   const activeJobMetaRef = useRef<Map<string, { fileSizeBytes: number }>>(new Map());
+  const xsltRequestsRef = useRef<Map<string, PendingXsltRequest>>(new Map());
+  const readyWaitersRef = useRef<Array<{ resolve: () => void; reject: (err: Error) => void }>>([]);
+  const engineStatusRef = useRef<EngineState['status']>('booting');
 
   const [engineState, setEngineState] = useState<EngineState>({
     status: 'booting',
@@ -40,12 +49,22 @@ export function usePyxformWorker() {
     );
   }, []);
 
+  const rejectPendingWaiters = useCallback((reason: string) => {
+    const err = new Error(reason);
+    readyWaitersRef.current.forEach((w) => w.reject(err));
+    readyWaitersRef.current = [];
+    xsltRequestsRef.current.forEach((req) => req.reject(err));
+    xsltRequestsRef.current.clear();
+  }, []);
+
   const bootWorker = useCallback(() => {
     if (workerRef.current) {
       workerRef.current.terminate();
       workerRef.current = null;
     }
+    rejectPendingWaiters('XLSForm worker restarted.');
 
+    engineStatusRef.current = 'booting';
     setEngineState({
       status: 'booting',
       progress: 10,
@@ -61,6 +80,7 @@ export function usePyxformWorker() {
       if (!msg) return;
 
       if (msg.type === 'ENGINE_STATUS') {
+        engineStatusRef.current = msg.stage;
         setEngineState({
           status: msg.stage,
           progress: msg.progress ?? 0,
@@ -68,13 +88,23 @@ export function usePyxformWorker() {
           pyxformVersion: msg.pyxformVersion,
         });
 
-        if (msg.stage === 'ready' && pendingJobRef.current) {
-          const queued = pendingJobRef.current;
-          pendingJobRef.current = null;
-          dispatchJob(queued);
+        if (msg.stage === 'ready') {
+          readyWaitersRef.current.forEach((w) => w.resolve());
+          readyWaitersRef.current = [];
+
+          if (!hasWorkingNativeXslt) {
+            worker.postMessage({ type: 'PRELOAD_LXML' });
+          }
+
+          if (pendingJobRef.current) {
+            const queued = pendingJobRef.current;
+            pendingJobRef.current = null;
+            dispatchJob(queued);
+          }
         } else if (msg.stage === 'error') {
           setIsCompiling(false);
           pendingJobRef.current = null;
+          rejectPendingWaiters(msg.message || 'WebAssembly runtime failed to initialize.');
         }
       } else if (msg.type === 'COMPILE_RESULT') {
         const p = msg.payload;
@@ -104,30 +134,45 @@ export function usePyxformWorker() {
           pyxformVersion: p.pyxformVersion,
         });
         setIsCompiling(false);
+      } else if (msg.type === 'XSLT_RESULT') {
+        const p = msg.payload;
+        const pending = xsltRequestsRef.current.get(p.id);
+        if (!pending) return;
+        xsltRequestsRef.current.delete(p.id);
+
+        if (p.success) {
+          pending.resolve({ formHtml: p.formHtml, modelXml: p.modelXml });
+        } else {
+          pending.reject(new Error(p.errorMessage || 'WebAssembly XSLT transformation failed.'));
+        }
       }
     };
 
     worker.onerror = (err) => {
+      engineStatusRef.current = 'error';
+      const message = err.message || 'Web Worker encountered an unexpected error.';
       setEngineState({
         status: 'error',
         progress: 0,
-        message: err.message || 'Web Worker encountered an unexpected error.',
+        message,
       });
       setIsCompiling(false);
+      rejectPendingWaiters(message);
     };
 
     worker.postMessage({ type: 'INIT' });
-  }, [dispatchJob]);
+  }, [dispatchJob, rejectPendingWaiters]);
 
   useEffect(() => {
     bootWorker();
     return () => {
+      rejectPendingWaiters('XLSForm worker unmounted.');
       if (workerRef.current) {
         workerRef.current.terminate();
         workerRef.current = null;
       }
     };
-  }, [bootWorker]);
+  }, [bootWorker, rejectPendingWaiters]);
 
   const compileBuffer = useCallback(
     (fileName: string, buffer: ArrayBuffer) => {
@@ -171,6 +216,32 @@ export function usePyxformWorker() {
     [compileBuffer]
   );
 
+  const transformXslt = useCallback(
+    async (xformXml: string, xslForm: string, xslModel: string) => {
+      if (engineStatusRef.current === 'error') {
+        throw new Error('WebAssembly runtime is unavailable for XSLT transformation.');
+      }
+      if (engineStatusRef.current === 'booting') {
+        await new Promise<void>((resolve, reject) => {
+          readyWaitersRef.current.push({ resolve, reject });
+        });
+      }
+      if (!workerRef.current) {
+        throw new Error('WebAssembly worker is not running.');
+      }
+
+      const id = `xslt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      return new Promise<{ formHtml: string; modelXml: string }>((resolve, reject) => {
+        xsltRequestsRef.current.set(id, { resolve, reject });
+        workerRef.current!.postMessage({
+          type: 'XSLT_TRANSFORM',
+          payload: { id, xformXml, xslForm, xslModel },
+        });
+      });
+    },
+    []
+  );
+
   const resetResult = useCallback(() => {
     setResult(null);
   }, []);
@@ -181,6 +252,7 @@ export function usePyxformWorker() {
     result,
     compileFile,
     compileBuffer,
+    transformXslt,
     resetResult,
     retryInit: bootWorker,
   };

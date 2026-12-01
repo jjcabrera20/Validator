@@ -2,6 +2,14 @@
 
 let pyodide = null;
 let pyxformVersion = '';
+let lxmlReadyPromise = null;
+let pythonQueue = Promise.resolve();
+
+function runSerialized(fn) {
+  const next = pythonQueue.then(fn, fn);
+  pythonQueue = next.catch(() => {});
+  return next;
+}
 
 function postStage(stage, progress, message, extra = {}) {
   self.postMessage({
@@ -11,6 +19,47 @@ function postStage(stage, progress, message, extra = {}) {
     message,
     ...extra,
   });
+}
+
+async function ensureLxml() {
+  if (!pyodide) {
+    throw new Error('WebAssembly runtime is not initialized yet.');
+  }
+  if (!lxmlReadyPromise) {
+    lxmlReadyPromise = (async () => {
+      await pyodide.loadPackage('lxml');
+      await runSerialized(() =>
+        pyodide.runPythonAsync(`
+import json
+import lxml.etree as ET
+
+_cached_xsl_form = None
+_cached_xsl_model = None
+
+def transform_xslt_lxml(xform_xml, xsl_form_xml, xsl_model_xml):
+    global _cached_xsl_form, _cached_xsl_model
+    parser = ET.XMLParser(resolve_entities=False, huge_tree=True)
+    if _cached_xsl_form is None:
+        _cached_xsl_form = ET.XSLT(ET.fromstring(xsl_form_xml.encode('utf-8'), parser))
+    if _cached_xsl_model is None:
+        _cached_xsl_model = ET.XSLT(ET.fromstring(xsl_model_xml.encode('utf-8'), parser))
+
+    xform_doc = ET.fromstring(xform_xml.encode('utf-8'), parser)
+    form_res = _cached_xsl_form(xform_doc)
+    model_res = _cached_xsl_model(xform_doc)
+
+    return json.dumps({
+        "formHtml": str(form_res),
+        "modelXml": str(model_res),
+    })
+`)
+      );
+    })().catch((err) => {
+      lxmlReadyPromise = null;
+      throw err;
+    });
+  }
+  return lxmlReadyPromise;
 }
 
 async function initEngine() {
@@ -143,6 +192,11 @@ def compile_xlsform_file(input_path, output_path):
     postStage('ready', 100, `pyxform ${pyxformVersion} ready in browser`, {
       pyxformVersion: String(pyxformVersion),
     });
+
+    // Warm up lxml in the background when native browser XSLTProcessor is absent
+    if (typeof self.XSLTProcessor !== 'function') {
+      ensureLxml().catch(() => {});
+    }
   } catch (err) {
     postStage(
       'error',
@@ -157,6 +211,59 @@ self.onmessage = async (event) => {
   if (type === 'INIT') {
     if (!pyodide) {
       await initEngine();
+    }
+    return;
+  }
+
+  if (type === 'PRELOAD_LXML') {
+    if (pyodide) {
+      ensureLxml().catch(() => {});
+    }
+    return;
+  }
+
+  if (type === 'XSLT_TRANSFORM') {
+    if (!pyodide) {
+      self.postMessage({
+        type: 'XSLT_RESULT',
+        payload: {
+          id: payload.id,
+          success: false,
+          errorMessage: 'WebAssembly runtime is not initialized yet.',
+        },
+      });
+      return;
+    }
+
+    try {
+      await ensureLxml();
+      const rawJson = await runSerialized(async () => {
+        pyodide.globals.set('_xslt_xform_xml', payload.xformXml);
+        pyodide.globals.set('_xslt_form_xsl', payload.xslForm);
+        pyodide.globals.set('_xslt_model_xsl', payload.xslModel);
+        return pyodide.runPythonAsync(
+          'transform_xslt_lxml(_xslt_xform_xml, _xslt_form_xsl, _xslt_model_xsl)'
+        );
+      });
+      const parsed = JSON.parse(rawJson);
+      self.postMessage({
+        type: 'XSLT_RESULT',
+        payload: {
+          id: payload.id,
+          success: true,
+          formHtml: parsed.formHtml,
+          modelXml: parsed.modelXml,
+        },
+      });
+    } catch (err) {
+      self.postMessage({
+        type: 'XSLT_RESULT',
+        payload: {
+          id: payload.id,
+          success: false,
+          errorMessage: err && err.message ? err.message : 'XSLT transformation failed.',
+        },
+      });
     }
     return;
   }
@@ -182,15 +289,17 @@ self.onmessage = async (event) => {
     const outputPath = `/tmp/output_${payload.id}.xml`;
 
     try {
-      const uint8 = new Uint8Array(payload.buffer);
-      pyodide.FS.writeFile(inputPath, uint8);
+      const rawJson = await runSerialized(async () => {
+        const uint8 = new Uint8Array(payload.buffer);
+        pyodide.FS.writeFile(inputPath, uint8);
 
-      pyodide.globals.set('_input_path', inputPath);
-      pyodide.globals.set('_output_path', outputPath);
+        pyodide.globals.set('_input_path', inputPath);
+        pyodide.globals.set('_output_path', outputPath);
 
-      const rawJson = await pyodide.runPythonAsync(
-        'compile_xlsform_file(_input_path, _output_path)'
-      );
+        return pyodide.runPythonAsync(
+          'compile_xlsform_file(_input_path, _output_path)'
+        );
+      });
       const parsed = JSON.parse(rawJson);
       const durationMs = Math.round(performance.now() - startTime);
 
