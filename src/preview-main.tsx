@@ -164,6 +164,11 @@ async function main(): Promise<void> {
       <div class="main">
         <article class="paper">
           <header class="form-header clearfix">
+            <img
+              src="https://www.kobotoolbox.org/assets/images/common/kobotoolbox_logo_default_for-light-bg.svg"
+              alt="KoboToolbox"
+              style="height: 28px; width: auto; margin-right: auto;"
+            />
             <span class="form-language-selector hide"><span>Choose Language</span></span>
             <nav class="pages-toc hide" role="navigation">
               <label for="toc-toggle"></label>

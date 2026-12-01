@@ -164,7 +164,12 @@ export default function App() {
         {/* Hero & Upload Workbench */}
         <section id="validator" className="space-y-6">
           {!embedMode && (
-            <div className="max-w-3xl space-y-2">
+            <div className="max-w-3xl space-y-4">
+              <img
+                src="https://www.kobotoolbox.org/assets/images/common/kobotoolbox_logo_default_for-light-bg.svg"
+                alt="KoboToolbox"
+                className="h-9 w-auto"
+              />
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#001C5A] [text-wrap:balance]">
                 Validate, Convert, and Preview XLSForms with WebForms
               </h1>
