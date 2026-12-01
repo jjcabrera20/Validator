@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebForms Preview</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      .form-footer .disabled {
+        display: none;
+      }
+      .preview-status {
+        font-family: 'Open Sans', Arial, sans-serif;
+        max-width: 640px;
+        margin: 64px auto;
+        padding: 24px 28px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #1e293b;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .preview-status.error {
+        border-color: #fecaca;
+        background: #fef2f2;
+        color: #991b1b;
+      }
+      .preview-validation-banner {
+        margin: 12px 0 16px;
+        padding: 10px 14px;
+        border-radius: 4px;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .preview-validation-banner.valid {
+        background: #dff0d8;
+        border: 1px solid #d6e9c6;
+        color: #3c763d;
+      }
+      .preview-validation-banner.invalid {
+        background: #f2dede;
+        border: 1px solid #ebccd1;
+        color: #a94442;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="preview-status" id="preview-loading">
+      Loading Enketo WebForms preview...
+    </div>
+    <script type="module" src="/src/preview-main.tsx"></script>
+  </body>
+</html>

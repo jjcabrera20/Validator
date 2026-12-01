@@ -8,6 +8,14 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     base: '/Validator/',
+    build: {
+      rolldownOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          preview: path.resolve(__dirname, 'preview.html'),
+        },
+      },
+    },
     css: {
       preprocessorOptions: {
         scss: {

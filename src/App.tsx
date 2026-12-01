@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Code2,
-  Eye,
+  ExternalLink,
   FileCheck2,
   FileSpreadsheet,
   Loader2,
@@ -9,11 +9,18 @@ import {
 } from 'lucide-react';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
 import { EmbedGuideModal } from './components/EmbedGuideModal';
-import { EnketoPreview } from './components/EnketoPreview';
 import { XmlViewer } from './components/XmlViewer';
 import { usePyxformWorker } from './hooks/usePyxformWorker';
+import { transformXForm } from './utils/enketoTransform';
+import {
+  buildPreviewUrl,
+  getInMemoryPreviewPayload,
+  getPreviewUrl,
+  savePreviewPayloadSync,
+  updatePreviewTransformed,
+} from './utils/previewStore';
 
-type WorkspaceTab = 'diagnostics' | 'preview' | 'xml';
+type WorkspaceTab = 'diagnostics' | 'xml';
 
 export default function App() {
   const {
@@ -59,12 +66,69 @@ export default function App() {
     return () => observer.disconnect();
   }, [result, activeTab, embedMode]);
 
-  // Switch to Diagnostics tab whenever a new compilation result arrives
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  // Serve preview payloads to newly opened preview windows (same-origin)
   useEffect(() => {
-    if (result) {
-      setActiveTab('diagnostics');
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'REQUEST_PREVIEW_PAYLOAD' && typeof event.data?.id === 'string') {
+        const payload = getInMemoryPreviewPayload(event.data.id);
+        if (payload && event.source && 'postMessage' in event.source) {
+          (event.source as Window).postMessage(
+            { type: 'PREVIEW_PAYLOAD', id: event.data.id, payload },
+            window.location.origin
+          );
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  // Switch to Diagnostics tab and persist XForm for new-window Enketo preview
+  useEffect(() => {
+    if (!result) {
+      setPreviewUrl(null);
+      return;
     }
-  }, [result?.id]);
+    setActiveTab('diagnostics');
+
+    if (!result.success || !result.xml) {
+      setPreviewUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    const payload = {
+      id: result.id,
+      fileName: result.fileName,
+      xml: result.xml,
+      createdAt: Date.now(),
+    };
+    savePreviewPayloadSync(payload);
+    setPreviewUrl(getPreviewUrl(result.id));
+
+    void buildPreviewUrl(payload).then((url) => {
+      if (!cancelled) {
+        setPreviewUrl(url);
+      }
+    });
+
+    void transformXForm(result.xml, transformXslt)
+      .then((transformed) => {
+        if (!cancelled) {
+          updatePreviewTransformed(result.id, transformed);
+        }
+      })
+      .catch(() => {
+        // Standalone preview window will retry transformation on load if needed
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [result?.id, result?.success, result?.xml, result?.fileName, transformXslt]);
 
   const handleFileSelection = async (file: File | undefined | null) => {
     if (!file) return;
@@ -231,21 +295,32 @@ export default function App() {
                     Diagnostics
                   </button>
 
-                  <button
-                    role="tab"
-                    type="button"
-                    aria-selected={activeTab === 'preview'}
-                    disabled={!result.success || !result.xml}
-                    onClick={() => setActiveTab('preview')}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
-                      activeTab === 'preview'
-                        ? 'bg-white text-[#001C5A] shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    Preview in WebForms
-                  </button>
+                  {previewUrl ? (
+                    <a
+                      href={previewUrl}
+                      target="_blank"
+                      rel="opener"
+                      onClick={() => {
+                        if (result.xml) {
+                          savePreviewPayloadSync({
+                            id: result.id,
+                            fileName: result.fileName,
+                            xml: result.xml,
+                            createdAt: Date.now(),
+                          });
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[#001C5A] hover:bg-white hover:shadow-sm transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Preview in WebForms
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 opacity-50 cursor-not-allowed whitespace-nowrap shrink-0">
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Preview in WebForms
+                    </span>
+                  )}
 
                   <button
                     role="tab"
@@ -269,16 +344,8 @@ export default function App() {
                 {activeTab === 'diagnostics' && (
                   <DiagnosticsPanel
                     result={result}
-                    onOpenPreview={() => setActiveTab('preview')}
+                    previewUrl={previewUrl}
                     onDownloadXml={handleDownloadXml}
-                  />
-                )}
-
-                {activeTab === 'preview' && result.xml && (
-                  <EnketoPreview
-                    xml={result.xml}
-                    fileName={result.fileName}
-                    transformXslt={transformXslt}
                   />
                 )}
 

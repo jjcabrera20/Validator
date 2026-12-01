@@ -5,19 +5,20 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   FileSpreadsheet,
 } from 'lucide-react';
 import { CompilationResult, DiagnosticItem } from '../types/xlsform';
 
 interface DiagnosticsPanelProps {
   result: CompilationResult;
-  onOpenPreview: () => void;
+  previewUrl: string | null;
   onDownloadXml: () => void;
 }
 
 export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   result,
-  onOpenPreview,
+  previewUrl,
   onDownloadXml,
 }) => {
   const [showTraceback, setShowTraceback] = useState(false);
@@ -44,13 +45,17 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenPreview}
-              className="rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100/60 transition-colors whitespace-nowrap"
-            >
-              Preview in WebForms
-            </button>
+            {previewUrl && (
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="opener"
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100/60 transition-colors whitespace-nowrap"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Preview in WebForms
+              </a>
+            )}
             <button
               type="button"
               onClick={onDownloadXml}
