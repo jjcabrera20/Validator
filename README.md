@@ -95,6 +95,14 @@ Use a `.. raw:: html` directive in your Sphinx documentation file:
 
 ## Development & Deployment
 
+No backend server or `.env` configuration is required — all compilation, XSLT transformation, and form rendering happen entirely in the browser.
+
+### Tech Stack
+
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS 4, Lucide Icons
+- **XLSForm Compiler**: `pyxform==3.0.0` running on Pyodide inside `public/pyxform-worker.js`
+- **Form Preview**: `enketo-core` + `enketo-transformer` (rendered in `preview.html`)
+
 ### Local Development
 
 ```bash
@@ -104,19 +112,22 @@ bun run dev
 
 The development server runs at `http://localhost:3000/Validator/`.
 
-### Production Build & Type Check
+### Scripts
 
 ```bash
-bun run lint
-bun run build
+bun run lint      # Type-check with TypeScript (tsc --noEmit)
+bun run build     # Build production bundle into dist/ (dist/index.html & dist/preview.html)
+bun run preview   # Preview the production build locally
+bun run clean     # Remove dist/
 ```
 
-`vite.config.ts` is configured with `base: '/Validator/'` and builds both `dist/index.html` and `dist/preview.html` into `dist/`.
+`vite.config.ts` is configured with `base: '/Validator/'` and outputs both `dist/index.html` and `dist/preview.html` into `dist/`.
 
 ### GitHub Pages Deployment
 
-Pushes to `main` automatically run `.github/workflows/deploy.yml`, which executes:
+Pushes to `main` (or manual `workflow_dispatch` triggers) run `.github/workflows/deploy.yml`, which executes:
 
 1. `bun install --frozen-lockfile`
 2. `bun run build`
 3. Uploads and deploys `dist/` to GitHub Pages.
+

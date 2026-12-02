@@ -208,7 +208,7 @@ export async function buildPreviewUrl(payload: PreviewPayload): Promise<string> 
   return base;
 }
 
-export async function decodePreviewFromHash(hash: string): Promise<PreviewPayload | null> {
+async function decodePreviewFromHash(hash: string): Promise<PreviewPayload | null> {
   if (!hash || hash.length < 4) return null;
   const trimmed = hash.startsWith('#') ? hash.slice(1) : hash;
   const eqIdx = trimmed.indexOf('=');

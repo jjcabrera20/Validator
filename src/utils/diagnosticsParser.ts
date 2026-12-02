@@ -59,6 +59,5 @@ export function parseDiagnosticString(
     sheet: sheetMatch ? sheetMatch[1] : undefined,
     column: colMatch ? colMatch[1] : undefined,
     hint: inferHint(cleanedMessage),
-    raw: trimmed,
   };
 }

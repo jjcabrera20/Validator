@@ -129,7 +129,6 @@ export function usePyxformWorker() {
           warnings,
           error,
           rawTraceback: p.traceback,
-          surveyJson: p.surveyJson ?? null,
           sheetStats: Array.isArray(p.sheetStats) ? p.sheetStats : [],
           pyxformVersion: p.pyxformVersion,
         });
@@ -251,9 +250,7 @@ export function usePyxformWorker() {
     isCompiling,
     result,
     compileFile,
-    compileBuffer,
     transformXslt,
     resetResult,
-    retryInit: bootWorker,
   };
 }
