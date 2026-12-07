@@ -14,6 +14,7 @@ export interface DiagnosticItem {
   row?: number;
   column?: string;
   hint?: string;
+  rawTraceback?: string;
 }
 
 export interface SheetStat {
@@ -30,8 +31,8 @@ export interface CompilationResult {
   durationMs: number;
   xml?: string;
   warnings: DiagnosticItem[];
-  error?: DiagnosticItem;
-  rawTraceback?: string;
+  errors: DiagnosticItem[];
+  errorsTruncated?: boolean;
   sheetStats: SheetStat[];
   pyxformVersion?: string;
 }

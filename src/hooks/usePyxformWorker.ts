@@ -115,9 +115,36 @@ export function usePyxformWorker() {
           ? p.warnings.map((w: string) => parseDiagnosticString(w, 'warning'))
           : [];
 
-        const error = !p.success
-          ? parseDiagnosticString(p.errorMessage || 'Failed to convert XLSForm.', 'error')
-          : undefined;
+        let errors = [];
+        if (!p.success) {
+          if (Array.isArray(p.errors) && p.errors.length > 0) {
+            errors = p.errors.map(
+              (err: {
+                message?: string;
+                sheet?: string;
+                row?: number;
+                column?: string;
+                traceback?: string;
+              }) =>
+                parseDiagnosticString(
+                  err.message || 'Failed to convert XLSForm.',
+                  'error',
+                  {
+                    sheet: err.sheet ?? undefined,
+                    row: typeof err.row === 'number' ? err.row : undefined,
+                    column: err.column ?? undefined,
+                    traceback: err.traceback ?? undefined,
+                  }
+                )
+            );
+          } else {
+            errors = [
+              parseDiagnosticString(p.errorMessage || 'Failed to convert XLSForm.', 'error', {
+                traceback: p.traceback ?? undefined,
+              }),
+            ];
+          }
+        }
 
         setResult({
           id: p.id,
@@ -127,8 +154,8 @@ export function usePyxformWorker() {
           durationMs: p.durationMs ?? 0,
           xml: p.xml,
           warnings,
-          error,
-          rawTraceback: p.traceback,
+          errors,
+          errorsTruncated: Boolean(p.errorsTruncated),
           sheetStats: Array.isArray(p.sheetStats) ? p.sheetStats : [],
           pyxformVersion: p.pyxformVersion,
         });
@@ -196,10 +223,13 @@ export function usePyxformWorker() {
           success: false,
           durationMs: 0,
           warnings: [],
-          error: {
-            severity: 'error',
-            message: 'The WebAssembly pyxform runtime failed to initialize. Retry engine initialization and upload again.',
-          },
+          errors: [
+            {
+              severity: 'error',
+              message:
+                'The WebAssembly pyxform runtime failed to initialize. Retry engine initialization and upload again.',
+            },
+          ],
           sheetStats: [],
         });
       }

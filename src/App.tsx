@@ -265,6 +265,16 @@ export default function App() {
                     <span className="font-mono tabular-nums">
                       {(result.fileSizeBytes / 1024).toFixed(1)} KB
                     </span>
+                    {!result.success && result.errors.length > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-rose-700 font-medium">
+                          {result.errors.length}{' '}
+                          {result.errors.length === 1 ? 'error' : 'errors'}
+                          {result.errorsTruncated ? ' (cap reached)' : ''}
+                        </span>
+                      </>
+                    )}
                     {result.warnings.length > 0 && (
                       <>
                         <span aria-hidden="true">·</span>

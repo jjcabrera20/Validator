@@ -21,7 +21,11 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   previewUrl,
   onDownloadXml,
 }) => {
-  const [showTraceback, setShowTraceback] = useState(false);
+  const [expandedTracebacks, setExpandedTracebacks] = useState<Record<string, boolean>>({});
+
+  const toggleTraceback = (key: string) => {
+    setExpandedTracebacks((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   return (
     <div className="space-y-6">
@@ -66,47 +70,87 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           </div>
         </div>
       ) : (
-        <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-4 space-y-3">
-          <div className="flex items-start gap-3">
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50/70 p-4">
             <AlertCircle className="h-5 w-5 text-rose-600 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-rose-950">
                 XLSForm Compilation Failed
               </h3>
-              {result.error && <DiagnosticLocationLine item={result.error} />}
-              <p className="mt-2 font-mono text-xs text-rose-900 whitespace-pre-wrap break-words leading-relaxed bg-white/80 rounded border border-rose-200 p-3">
-                {result.error?.message || 'An unknown error occurred during pyxform compilation.'}
+              <p className="text-xs text-rose-800 mt-1">
+                {result.errors.length === 0
+                  ? 'An unknown error occurred during pyxform compilation.'
+                  : result.errors.length === 1
+                    ? 'Found 1 error during compilation.'
+                    : `Found ${result.errors.length} errors across the workbook.`}
+                {result.errorsTruncated
+                  ? ' Showing the first 20 errors — fix these and re-validate to check for more.'
+                  : ''}
               </p>
-
-              {result.error?.hint && (
-                <p className="mt-2.5 text-xs text-rose-900">
-                  <span className="font-semibold">How to fix:</span> {result.error.hint}
-                </p>
-              )}
-
-              {result.rawTraceback && (
-                <div className="mt-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowTraceback((v) => !v)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-rose-800 hover:text-rose-950"
-                  >
-                    {showTraceback ? (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    )}
-                    {showTraceback ? 'Hide Python traceback' : 'Show Python traceback'}
-                  </button>
-                  {showTraceback && (
-                    <pre className="mt-2 rounded border border-rose-200 bg-slate-900 p-3 font-mono text-[11px] text-rose-200 overflow-x-auto max-h-60">
-                      {result.rawTraceback}
-                    </pre>
-                  )}
-                </div>
-              )}
             </div>
           </div>
+
+          {result.errors.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-[#001C5A]">
+                  Compiler Errors ({result.errors.length}
+                  {result.errorsTruncated ? '+' : ''})
+                </h4>
+                <span className="text-xs text-slate-500">
+                  Ordered by sheet and row number
+                </span>
+              </div>
+
+              <div className="divide-y divide-rose-200 rounded-lg border border-rose-200 bg-rose-50/40">
+                {result.errors.map((err, idx) => {
+                  const tbKey = `${result.id}:${idx}`;
+                  const isTbOpen = Boolean(expandedTracebacks[tbKey]);
+                  return (
+                    <div key={tbKey} className="flex items-start gap-3 p-4">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-rose-100 font-mono text-[11px] font-semibold text-rose-800 tabular-nums">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <DiagnosticLocationLine item={err} />
+                        <p className="mt-1 font-mono text-xs text-rose-900 whitespace-pre-wrap break-words leading-relaxed bg-white/85 rounded border border-rose-200 p-3">
+                          {err.message}
+                        </p>
+
+                        {err.hint && (
+                          <p className="mt-2 text-xs text-rose-900">
+                            <span className="font-semibold">How to fix:</span> {err.hint}
+                          </p>
+                        )}
+
+                        {err.rawTraceback && (
+                          <div className="mt-2.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleTraceback(tbKey)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-800 hover:text-rose-950"
+                            >
+                              {isTbOpen ? (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              )}
+                              {isTbOpen ? 'Hide Python traceback' : 'Show Python traceback'}
+                            </button>
+                            {isTbOpen && (
+                              <pre className="mt-2 rounded border border-rose-200 bg-slate-900 p-3 font-mono text-[11px] text-rose-200 overflow-x-auto max-h-60">
+                                {err.rawTraceback}
+                              </pre>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

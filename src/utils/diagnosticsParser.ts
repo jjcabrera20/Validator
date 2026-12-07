@@ -12,7 +12,15 @@ function inferHint(message: string): string | undefined {
   if (lower.includes('name') && lower.includes('invalid')) {
     return 'Question and choice names must start with a letter or underscore and contain only letters, digits, underscores, hyphens, or periods.';
   }
-  if (lower.includes('unmatched') || lower.includes('begin_group') || lower.includes('end_group') || lower.includes('begin_repeat') || lower.includes('end_repeat')) {
+  if (
+    lower.includes('unmatched') ||
+    lower.includes('unclosed') ||
+    lower.includes('mismatched') ||
+    lower.includes('begin_group') ||
+    lower.includes('end_group') ||
+    lower.includes('begin_repeat') ||
+    lower.includes('end_repeat')
+  ) {
     return 'Verify that every begin_group / begin_repeat row has a corresponding end_group / end_repeat row in the same nesting order.';
   }
   if (lower.includes('could not evaluate') || lower.includes('xpath') || lower.includes('reference') || lower.includes('no field')) {
@@ -30,9 +38,17 @@ function inferHint(message: string): string | undefined {
   return undefined;
 }
 
+export interface DiagnosticMetadata {
+  sheet?: string;
+  row?: number;
+  column?: string;
+  traceback?: string;
+}
+
 export function parseDiagnosticString(
   rawText: string,
-  severity: 'error' | 'warning'
+  severity: 'error' | 'warning',
+  meta?: DiagnosticMetadata
 ): DiagnosticItem {
   const trimmed = rawText.trim();
 
@@ -55,9 +71,10 @@ export function parseDiagnosticString(
   return {
     severity,
     message: cleanedMessage || 'Unknown XLSForm diagnostic message.',
-    row: rowMatch ? Number(rowMatch[1]) : undefined,
-    sheet: sheetMatch ? sheetMatch[1] : undefined,
-    column: colMatch ? colMatch[1] : undefined,
+    row: meta?.row ?? (rowMatch ? Number(rowMatch[1]) : undefined),
+    sheet: meta?.sheet ?? (sheetMatch ? sheetMatch[1] : undefined),
+    column: meta?.column ?? (colMatch ? colMatch[1] : undefined),
     hint: inferHint(cleanedMessage),
+    rawTraceback: meta?.traceback,
   };
 }
