@@ -1,14 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Code2,
   ExternalLink,
-  FileCheck2,
   FileSpreadsheet,
   Loader2,
   Upload,
 } from 'lucide-react';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
-import { XmlViewer } from './components/XmlViewer';
 import { usePyxformWorker } from './hooks/usePyxformWorker';
 import { transformXForm } from './utils/enketoTransform';
 import {
@@ -18,8 +15,6 @@ import {
   savePreviewPayloadSync,
   updatePreviewTransformed,
 } from './utils/previewStore';
-
-type WorkspaceTab = 'diagnostics' | 'xml';
 
 export default function App() {
   const {
@@ -35,7 +30,6 @@ export default function App() {
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('diagnostics');
 
   const [embedMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -62,7 +56,7 @@ export default function App() {
     const observer = new ResizeObserver(sendHeight);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [result, activeTab, embedMode]);
+  }, [result, embedMode]);
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -84,13 +78,12 @@ export default function App() {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
-  // Switch to Diagnostics tab and persist XForm for new-window Enketo preview
+  // Persist form payload for new-window Enketo preview
   useEffect(() => {
     if (!result) {
       setPreviewUrl(null);
       return;
     }
-    setActiveTab('diagnostics');
 
     if (!result.success || !result.xml) {
       setPreviewUrl(null);
@@ -144,18 +137,6 @@ export default function App() {
     await handleFileSelection(file);
   };
 
-  const handleDownloadXml = () => {
-    if (!result?.xml) return;
-    const xmlName = result.fileName.replace(/\.(xlsx|xls)$/i, '') + '.xml';
-    const blob = new Blob([result.xml], { type: 'application/xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = xmlName;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div ref={rootRef} className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col">
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8 space-y-10">
@@ -169,7 +150,7 @@ export default function App() {
                 className="h-9 w-auto"
               />
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#001C5A] [text-wrap:balance]">
-                Validate, Convert, and Preview XLSForms with WebForms
+                XLSForm validator
               </h1>
             </div>
           )}
@@ -213,11 +194,11 @@ export default function App() {
                   {isCompiling
                     ? engineState.status === 'booting'
                       ? 'Queued — waiting for pyxform WebAssembly runtime...'
-                      : 'Compiling XLSForm with pyxform...'
+                      : 'Validating XLSForm with pyxform...'
                     : 'Drop an XLSForm (.xlsx or .xls) here'}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Converts survey, choices, and settings sheets into XForm XML
+                  Checks your spreadsheet for errors and warnings, and lets you preview it as a web form
                 </p>
               </div>
 
@@ -244,10 +225,10 @@ export default function App() {
             </div>
           </div>
 
-          {/* Compilation Output Workspace */}
+          {/* Validation Output Workspace */}
           {result && (
             <div className="rounded-lg border border-slate-200 bg-white">
-              {/* Metadata + Segmented Tab Strip */}
+              {/* Metadata + Web Form Preview Action */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#001C5A]">
@@ -255,7 +236,7 @@ export default function App() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span>
-                      {result.success ? 'Valid XForm' : 'Compilation Failed'}
+                      {result.success ? 'Valid XLSForm' : 'Validation Failed'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums">
@@ -287,151 +268,41 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Interactive Segmented Tabs */}
-                <div
-                  role="tablist"
-                  aria-label="XLSForm output views"
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1 self-start md:self-auto"
-                >
-                  <button
-                    role="tab"
-                    type="button"
-                    aria-selected={activeTab === 'diagnostics'}
-                    onClick={() => setActiveTab('diagnostics')}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      activeTab === 'diagnostics'
-                        ? 'bg-white text-[#001C5A] shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                {previewUrl ? (
+                  <a
+                    href={previewUrl}
+                    target="_blank"
+                    rel="opener"
+                    onClick={() => {
+                      if (result.xml) {
+                        savePreviewPayloadSync({
+                          id: result.id,
+                          fileName: result.fileName,
+                          xml: result.xml,
+                          createdAt: Date.now(),
+                        });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#001C5A] hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 self-start md:self-auto"
                   >
-                    <FileCheck2 className="h-3.5 w-3.5" />
-                    Diagnostics
-                  </button>
-
-                  {previewUrl ? (
-                    <a
-                      href={previewUrl}
-                      target="_blank"
-                      rel="opener"
-                      onClick={() => {
-                        if (result.xml) {
-                          savePreviewPayloadSync({
-                            id: result.id,
-                            fileName: result.fileName,
-                            xml: result.xml,
-                            createdAt: Date.now(),
-                          });
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[#001C5A] hover:bg-white hover:shadow-sm transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Preview in WebForms
-                    </a>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 opacity-50 cursor-not-allowed whitespace-nowrap shrink-0">
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Preview in WebForms
-                    </span>
-                  )}
-
-                  <button
-                    role="tab"
-                    type="button"
-                    aria-selected={activeTab === 'xml'}
-                    disabled={!result.success || !result.xml}
-                    onClick={() => setActiveTab('xml')}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
-                      activeTab === 'xml'
-                        ? 'bg-white text-[#001C5A] shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Code2 className="h-3.5 w-3.5" />
-                    XForm XML
-                  </button>
-                </div>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Preview web form
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-400 cursor-not-allowed whitespace-nowrap shrink-0 self-start md:self-auto">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Preview web form
+                  </span>
+                )}
               </div>
 
               <div className="p-5">
-                {activeTab === 'diagnostics' && (
-                  <DiagnosticsPanel
-                    result={result}
-                    previewUrl={previewUrl}
-                    onDownloadXml={handleDownloadXml}
-                  />
-                )}
-
-                {activeTab === 'xml' && result.xml && (
-                  <XmlViewer
-                    xml={result.xml}
-                    fileName={result.fileName}
-                    onDownload={handleDownloadXml}
-                  />
-                )}
+                <DiagnosticsPanel result={result} previewUrl={previewUrl} />
               </div>
             </div>
           )}
         </section>
-
-        {/* XLSForm Quick Reference (Standalone Mode) */}
-        {!embedMode && (
-          <section id="guide" className="space-y-4">
-            <div className="border-b border-slate-200 pb-3">
-              <h2 className="text-lg font-semibold text-[#001C5A]">
-                XLSForm Structure Quick Reference
-              </h2>
-            </div>
-
-            <div className="grid gap-6 md:grid-cols-3 text-sm">
-              <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-2">
-                <h3 className="font-semibold text-[#001C5A]">1. survey sheet (Required)</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Defines questions and form structure. Mandatory columns are{' '}
-                  <code className="font-mono text-slate-800">type</code>,{' '}
-                  <code className="font-mono text-slate-800">name</code>, and{' '}
-                  <code className="font-mono text-slate-800">label</code>. Add{' '}
-                  <code className="font-mono text-slate-800">relevant</code>,{' '}
-                  <code className="font-mono text-slate-800">constraint</code>, and{' '}
-                  <code className="font-mono text-slate-800">required</code> for logic.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-2">
-                <h3 className="font-semibold text-[#001C5A]">2. choices sheet</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Holds answer lists referenced by{' '}
-                  <code className="font-mono text-slate-800">select_one</code> and{' '}
-                  <code className="font-mono text-slate-800">select_multiple</code>. Requires{' '}
-                  <code className="font-mono text-slate-800">list_name</code>,{' '}
-                  <code className="font-mono text-slate-800">name</code>, and{' '}
-                  <code className="font-mono text-slate-800">label</code> columns.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-2">
-                <h3 className="font-semibold text-[#001C5A]">3. settings sheet (Optional)</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Configures form metadata including{' '}
-                  <code className="font-mono text-slate-800">form_title</code>,{' '}
-                  <code className="font-mono text-slate-800">form_id</code>,{' '}
-                  <code className="font-mono text-slate-800">version</code>,{' '}
-                  <code className="font-mono text-slate-800">default_language</code>, and{' '}
-                  <code className="font-mono text-slate-800">style</code>.
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
       </main>
-
-      {!embedMode && (
-        <footer className="border-t border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4 text-xs text-slate-500">
-            <span>KoboToolbox Support XLSForm Utility · Client-side pyxform &amp; WebForms</span>
-          </div>
-        </footer>
-      )}
     </div>
   );
 }

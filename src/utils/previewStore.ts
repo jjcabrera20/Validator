@@ -8,10 +8,10 @@ export interface PreviewPayload {
   createdAt: number;
 }
 
-const STORAGE_PREFIX = 'kobo_webforms_preview_';
+const STORAGE_PREFIX = 'kobo_web_form_preview_';
 const MAX_LOCAL_PREVIEWS = 5;
 const MAX_HASH_LENGTH = 1_500_000;
-const DB_NAME = 'kobo_webforms_preview_db';
+const DB_NAME = 'kobo_web_form_preview_db';
 const STORE_NAME = 'previews';
 
 const inMemoryPayloads = new Map<string, PreviewPayload>();

@@ -13,13 +13,11 @@ import { CompilationResult, DiagnosticItem } from '../types/xlsform';
 interface DiagnosticsPanelProps {
   result: CompilationResult;
   previewUrl: string | null;
-  onDownloadXml: () => void;
 }
 
 export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   result,
   previewUrl,
-  onDownloadXml,
 }) => {
   const [expandedTracebacks, setExpandedTracebacks] = useState<Record<string, boolean>>({});
 
@@ -36,12 +34,12 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             <CheckCircle2 className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
             <div>
               <h3 className="text-sm font-semibold text-emerald-950">
-                Valid XLSForm compiled to XForm XML
+                Valid XLSForm
               </h3>
               <p className="text-xs text-emerald-800 mt-1">
                 {result.warnings.length === 0
                   ? 'No pyxform syntax errors or warnings were reported.'
-                  : `Compiled successfully with ${result.warnings.length} ${
+                  : `Validated with ${result.warnings.length} ${
                       result.warnings.length === 1 ? 'warning' : 'warnings'
                     }.`}
               </p>
@@ -57,16 +55,9 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100/60 transition-colors whitespace-nowrap"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                Preview in WebForms
+                Preview web form
               </a>
             )}
-            <button
-              type="button"
-              onClick={onDownloadXml}
-              className="rounded-md bg-[#001C5A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#002880] transition-colors whitespace-nowrap"
-            >
-              Download XML
-            </button>
           </div>
         </div>
       ) : (
@@ -75,13 +66,13 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             <AlertCircle className="h-5 w-5 text-rose-600 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-rose-950">
-                XLSForm Compilation Failed
+                XLSForm Validation Failed
               </h3>
               <p className="text-xs text-rose-800 mt-1">
                 {result.errors.length === 0
-                  ? 'An unknown error occurred during pyxform compilation.'
+                  ? 'An unknown error occurred during pyxform validation.'
                   : result.errors.length === 1
-                    ? 'Found 1 error during compilation.'
+                    ? 'Found 1 error during validation.'
                     : `Found ${result.errors.length} errors across the workbook.`}
                 {result.errorsTruncated
                   ? ' Showing the first 20 errors — fix these and re-validate to check for more.'
@@ -94,7 +85,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-semibold text-[#001C5A]">
-                  Compiler Errors ({result.errors.length}
+                  Validation Errors ({result.errors.length}
                   {result.errorsTruncated ? '+' : ''})
                 </h4>
                 <span className="text-xs text-slate-500">
@@ -116,12 +107,6 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                         <p className="mt-1 font-mono text-xs text-rose-900 whitespace-pre-wrap break-words leading-relaxed bg-white/85 rounded border border-rose-200 p-3">
                           {err.message}
                         </p>
-
-                        {err.hint && (
-                          <p className="mt-2 text-xs text-rose-900">
-                            <span className="font-semibold">How to fix:</span> {err.hint}
-                          </p>
-                        )}
 
                         {err.rawTraceback && (
                           <div className="mt-2.5">
@@ -159,7 +144,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-semibold text-[#001C5A]">
-              Compiler Warnings ({result.warnings.length})
+              Validation Warnings ({result.warnings.length})
             </h4>
             <span className="text-xs text-slate-500">
               Non-fatal notices from pyxform
@@ -174,11 +159,6 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                   <p className="text-xs text-amber-950 whitespace-pre-wrap break-words leading-relaxed">
                     {w.message}
                   </p>
-                  {w.hint && (
-                    <p className="mt-1.5 text-xs text-amber-800">
-                      <span className="font-medium">Tip:</span> {w.hint}
-                    </p>
-                  )}
                 </div>
               </div>
             ))}

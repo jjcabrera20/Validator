@@ -127,7 +127,7 @@ export function usePyxformWorker() {
                 traceback?: string;
               }) =>
                 parseDiagnosticString(
-                  err.message || 'Failed to convert XLSForm.',
+                  err.message || 'Failed to validate XLSForm.',
                   'error',
                   {
                     sheet: err.sheet ?? undefined,
@@ -139,7 +139,7 @@ export function usePyxformWorker() {
             );
           } else {
             errors = [
-              parseDiagnosticString(p.errorMessage || 'Failed to convert XLSForm.', 'error', {
+              parseDiagnosticString(p.errorMessage || 'Failed to validate XLSForm.', 'error', {
                 traceback: p.traceback ?? undefined,
               }),
             ];

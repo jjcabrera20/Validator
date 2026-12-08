@@ -13,7 +13,6 @@ export interface DiagnosticItem {
   sheet?: string;
   row?: number;
   column?: string;
-  hint?: string;
   rawTraceback?: string;
 }
 

@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   if (!id) {
     showError(
       'No XLSForm preview specified.',
-      'Open this page by clicking "Preview in WebForms" after compiling an XLSForm.'
+      'Open this page by clicking "Preview web form" after compiling an XLSForm.'
     );
     return;
   }
@@ -147,7 +147,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  document.title = `${payload.fileName} — WebForms Preview`;
+  document.title = `${payload.fileName} — web form preview`;
 
   try {
     const transformed =
@@ -228,7 +228,7 @@ async function main(): Promise<void> {
       });
     }
   } catch (err) {
-    console.error('WebForms Preview Error:', err);
+    console.error('web form preview error:', err);
     showError(
       'Unable to render form in Enketo.',
       err instanceof Error ? err.message : String(err)

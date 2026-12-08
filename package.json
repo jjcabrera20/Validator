@@ -1,6 +1,6 @@
 {
   "name": "xlsform-validator",
-  "description": "Zero-backend, client-side KoboToolbox XLSForm validator, XForm XML converter, and Enketo WebForms preview running pyxform on Pyodide.",
+  "description": "Zero-backend, client-side KoboToolbox XLSForm validator and Enketo web form preview running pyxform on Pyodide.",
   "private": true,
   "version": "0.0.0",
   "type": "module",

@@ -1,16 +1,14 @@
-# KoboToolbox XLSForm Online Validator & WebForms Preview
+# KoboToolbox XLSForm Validator
 
-A zero-backend, client-side XLSForm validator, XForm XML converter, and interactive WebForms preview built for KoboToolbox Support (`support.kobotoolbox.org`) and standalone GitHub Pages hosting.
+A zero-backend, client-side XLSForm validator and interactive web form preview built for KoboToolbox Support (`support.kobotoolbox.org`) and standalone GitHub Pages hosting.
 
-All spreadsheet parsing and XForm compilation run locally inside the user's browser via WebAssembly (`pyxform==3.0.0` on Pyodide) — spreadsheets are never uploaded to a server.
+All spreadsheet parsing and validation run locally inside the user's browser via WebAssembly (`pyxform==3.0.0` on Pyodide) — spreadsheets are never uploaded to a server.
 
 ## Features
 
-- **Browser-Based `pyxform` Compilation**: Compiles `.xlsx` and `.xls` workbooks (`survey`, `choices`, and `settings` sheets) using `pyxform==3.0.0` inside a dedicated Web Worker (`public/pyxform-worker.js`).
-- **Diagnostics & Workbook Statistics**: Displays structured compiler errors, row/sheet/column hints, non-fatal warnings, Python tracebacks, and accurate workbook sheet counts (automatically skipping blank or whitespace-only rows and columns).
-- **XForm XML Output**: Inspect syntax-highlighted XForm XML, copy it to the clipboard, or download the compiled `.xml` file.
-- **Standalone WebForms Preview**: Launches **Preview in WebForms** in a new browser window/tab (`preview.html`) using Enketo's native rendering engine (`enketo-core` + `enketo-transformer`), automatically selecting the matching theme (`formhub`, `grid`, or `plain`) and supporting multi-page forms, languages, constraints, skip logic, and validation.
-- **Cross-Browser XSLT Compatibility**: Includes an automatic WebAssembly `lxml` XSLT fallback (`src/shims/xsltFallback.ts`) for browsers where native `XSLTProcessor` is unavailable.
+- **Browser-Based `pyxform` Validation**: Validates `.xlsx` and `.xls` workbooks (`survey`, `choices`, and `settings` sheets) using `pyxform==3.0.0` inside a dedicated Web Worker (`public/pyxform-worker.js`).
+- **Recursive Multi-Error Diagnostics & Sheet Statistics**: Detects up to 20 errors across the workbook without stopping on the first failure, displays row/sheet/column locations, non-fatal warnings, Python tracebacks, and non-empty workbook sheet counts.
+- **Standalone web form preview**: Launches **Preview web form** in a new browser window/tab (`preview.html`) using Enketo's native rendering engine (`enketo-core` + `enketo-transformer`), automatically selecting the matching theme (`formhub`, `grid`, or `plain`) and supporting multi-page forms, languages, constraints, skip logic, and validation.
 - **Embed-Ready Layout**: Supports `?embed=1` compact mode and `postMessage` auto-resizing for seamless embedding inside documentation pages.
 
 ---
@@ -19,18 +17,17 @@ All spreadsheet parsing and XForm compilation run locally inside the user's brow
 
 1. **Open the Validator**: Visit the hosted validator page (or embedded widget).
 2. **Upload an XLSForm**: Drag and drop an `.xlsx` or `.xls` file onto the dropzone, or click **Choose Spreadsheet** to browse your device.
-   - If the WebAssembly runtime is still initializing on first load, the upload is queued automatically and compiles as soon as `pyxform 3.0.0` is ready.
+   - If the WebAssembly runtime is still initializing on first load, the upload is queued automatically and validates as soon as `pyxform 3.0.0` is ready.
 3. **Review Diagnostics**:
-   - **Errors**: If compilation fails, the **Diagnostics** tab highlights the error message, sheet/row/column location (when available), and an expandable Python traceback.
-   - **Warnings & Sheet Stats**: When valid, review any non-fatal `pyxform` warnings and the non-empty row/column counts per sheet.
-4. **Inspect or Download XML**: Switch to the **XForm XML** tab or click **Download XML** to save the converted XForm.
-5. **Preview in WebForms**: Click **Preview in WebForms** (from either the success banner or the top tab bar) to launch the interactive form in a new browser window/tab. Click **Validate** at the bottom of the previewed form to test required fields and constraints.
+   - **Errors**: If validation fails, the diagnostics panel lists all discovered errors (up to 20) ordered by sheet and row number, with an expandable Python traceback for each.
+   - **Warnings & Sheet Stats**: Review any non-fatal `pyxform` warnings and the non-empty row/column counts per sheet.
+4. **Preview web form**: Click **Preview web form** to launch the interactive form in a new browser window/tab. Click **Validate** at the bottom of the previewed form to test required fields and constraints.
 
 ---
 
 ## How to Embed
 
-Append `?embed=1` to the deployed validator URL to hide the outer title, reference cards, and footer so only the validator workbench renders inside your page.
+Append `?embed=1` to the deployed validator URL to hide the outer logo and title so only the validator workbench renders inside your page.
 
 ### 1. Standard HTML `<iframe>` + Auto-Resize Listener
 
@@ -56,7 +53,7 @@ Replace `https://<your-org>.github.io/Validator/` with your deployed URL:
 </script>
 ```
 
-> **Note on `sandbox` attributes:** If your host page adds a `sandbox` attribute to the `<iframe>`, make sure to include `allow-scripts allow-same-origin allow-downloads allow-popups` so XML downloads and new-window WebForms previews work properly. Do not omit `allow-popups`, as **Preview in WebForms** opens `preview.html` in a new browser tab/window.
+> **Note on `sandbox` attributes:** If your host page adds a `sandbox` attribute to the `<iframe>`, make sure to include `allow-scripts allow-same-origin allow-popups` so new-window web form previews work properly. Do not omit `allow-popups`, as **Preview web form** opens `preview.html` in a new browser tab/window.
 
 ### 2. Sphinx reStructuredText (`.rst` for `support.kobotoolbox.org`)
 
@@ -88,19 +85,19 @@ Use a `.. raw:: html` directive in your Sphinx documentation file:
 
 | Mechanism | Purpose |
 | --- | --- |
-| `?embed=1` | Activates compact embed mode (hides hero heading, quick reference cards, and footer). |
+| `?embed=1` | Activates compact embed mode (hides logo and heading). |
 | `postMessage` (`kobo-xlsform-resize`) | Emitted via `ResizeObserver` with `{ type: 'kobo-xlsform-resize', height: number }` whenever content height changes. |
 
 ---
 
 ## Development & Deployment
 
-No backend server or `.env` configuration is required — all compilation, XSLT transformation, and form rendering happen entirely in the browser.
+No backend server or `.env` configuration is required — all validation and form rendering happen entirely in the browser.
 
 ### Tech Stack
 
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS 4, Lucide Icons
-- **XLSForm Compiler**: `pyxform==3.0.0` running on Pyodide inside `public/pyxform-worker.js`
+- **XLSForm Validator**: `pyxform==3.0.0` running on Pyodide inside `public/pyxform-worker.js`
 - **Form Preview**: `enketo-core` + `enketo-transformer` (rendered in `preview.html`)
 
 ### Local Development
