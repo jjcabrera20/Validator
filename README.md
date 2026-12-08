@@ -7,6 +7,7 @@ All spreadsheet parsing and validation run locally inside the user's browser via
 ## Features
 
 - **Browser-Based `pyxform` Validation**: Validates `.xlsx` and `.xls` workbooks (`survey`, `choices`, and `settings` sheets) using `pyxform==3.0.0` inside a dedicated Web Worker (`public/pyxform-worker.js`).
+- **Deep Validation with ODK Validate (`getodk/validate`)**: Optionally forwards valid forms to the containerized JavaRosa validation service (`odk-validate-service/`, configured via `VITE_ODK_VALIDATE_URL`) for full ODK XForms and XPath compliance checks.
 - **Recursive Multi-Error Diagnostics & Sheet Statistics**: Detects up to 20 errors across the workbook without stopping on the first failure, displays row/sheet/column locations, non-fatal warnings, Python tracebacks, and non-empty workbook sheet counts.
 - **Standalone web form preview**: Launches **Preview web form** in a new browser window/tab (`preview.html`) using Enketo's native rendering engine (`enketo-core` + `enketo-transformer`), automatically selecting the matching theme (`formhub`, `grid`, or `plain`) and supporting multi-page forms, languages, constraints, skip logic, and validation.
 - **Embed-Ready Layout**: Supports `?embed=1` compact mode and `postMessage` auto-resizing for seamless embedding inside documentation pages.
@@ -22,6 +23,8 @@ All spreadsheet parsing and validation run locally inside the user's browser via
    - **Errors**: If validation fails, the diagnostics panel lists all discovered errors (up to 20) ordered by sheet and row number, with an expandable Python traceback for each.
    - **Warnings & Sheet Stats**: Review any non-fatal `pyxform` warnings and the non-empty row/column counts per sheet.
 4. **Preview web form**: Click **Preview web form** to launch the interactive form in a new browser window/tab. Click **Validate** at the bottom of the previewed form to test required fields and constraints.
+
+For guidance on structuring and building XLSForms, see the [KoboToolbox XLSForm documentation](https://support.kobotoolbox.org/getting_started_xlsform.html).
 
 ---
 
@@ -92,12 +95,13 @@ Use a `.. raw:: html` directive in your Sphinx documentation file:
 
 ## Development & Deployment
 
-No backend server or `.env` configuration is required — all validation and form rendering happen entirely in the browser.
+Local `pyxform` validation and web form rendering run entirely in the browser. To also enable deep JavaRosa checks via `getodk/validate`, deploy `odk-validate-service/` and set `VITE_ODK_VALIDATE_URL`.
 
 ### Tech Stack
 
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS 4, Lucide Icons
 - **XLSForm Validator**: `pyxform==3.0.0` running on Pyodide inside `public/pyxform-worker.js`
+- **Deep Validator (Optional Service)**: `getodk/validate` (JavaRosa) wrapped in `odk-validate-service/`
 - **Form Preview**: `enketo-core` + `enketo-transformer` (rendered in `preview.html`)
 
 ### Local Development
@@ -108,6 +112,14 @@ bun run dev
 ```
 
 The development server runs at `http://localhost:3000/Validator/`.
+
+To test deep ODK Validate checks locally:
+
+```bash
+docker build -t odk-validate-service ./odk-validate-service
+docker run --rm -p 8080:8080 odk-validate-service
+VITE_ODK_VALIDATE_URL=http://localhost:8080 bun run dev
+```
 
 ### Scripts
 
@@ -122,9 +134,7 @@ bun run clean     # Remove dist/
 
 ### GitHub Pages Deployment
 
-Pushes to `main` (or manual `workflow_dispatch` triggers) run `.github/workflows/deploy.yml`, which executes:
-
-1. `bun install --frozen-lockfile`
-2. `bun run build`
-3. Uploads and deploys `dist/` to GitHub Pages.
+1. Deploy `./odk-validate-service` (for example to Google Cloud Run; see `odk-validate-service/README.md`).
+2. Add the service URL as a GitHub Actions repository variable named `VITE_ODK_VALIDATE_URL`.
+3. Pushes to `main` (or manual `workflow_dispatch` triggers) run `.github/workflows/deploy.yml`, which builds `dist/` with `VITE_ODK_VALIDATE_URL` and deploys it to GitHub Pages.
 

@@ -156,6 +156,8 @@ export function usePyxformWorker() {
           warnings,
           errors,
           errorsTruncated: Boolean(p.errorsTruncated),
+          fieldRowMap:
+            p.fieldRowMap && typeof p.fieldRowMap === 'object' ? p.fieldRowMap : undefined,
           sheetStats: Array.isArray(p.sheetStats) ? p.sheetStats : [],
           pyxformVersion: p.pyxformVersion,
         });

@@ -7,17 +7,20 @@ import {
   ChevronRight,
   ExternalLink,
   FileSpreadsheet,
+  Loader2,
 } from 'lucide-react';
-import { CompilationResult, DiagnosticItem } from '../types/xlsform';
+import { CompilationResult, DiagnosticItem, OdkValidateState } from '../types/xlsform';
 
 interface DiagnosticsPanelProps {
   result: CompilationResult;
   previewUrl: string | null;
+  odkValidateState?: OdkValidateState | null;
 }
 
 export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   result,
   previewUrl,
+  odkValidateState,
 }) => {
   const [expandedTracebacks, setExpandedTracebacks] = useState<Record<string, boolean>>({});
 
@@ -31,17 +34,35 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       {result.success ? (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
+            {odkValidateState?.status === 'running' ? (
+              <Loader2 className="h-5 w-5 text-emerald-700 animate-spin mt-0.5 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
+            )}
             <div>
               <h3 className="text-sm font-semibold text-emerald-950">
-                Valid XLSForm
+                {odkValidateState?.status === 'running'
+                  ? 'Running deep validation with ODK Validate...'
+                  : 'Valid XLSForm'}
               </h3>
               <p className="text-xs text-emerald-800 mt-1">
-                {result.warnings.length === 0
-                  ? 'No pyxform syntax errors or warnings were reported.'
-                  : `Validated with ${result.warnings.length} ${
-                      result.warnings.length === 1 ? 'warning' : 'warnings'
-                    }.`}
+                {odkValidateState?.status === 'running'
+                  ? 'Local pyxform checks passed. Checking expressions and structure with JavaRosa...'
+                  : odkValidateState?.status === 'passed'
+                    ? result.warnings.length === 0
+                      ? 'Verified with pyxform and ODK Validate — no errors or warnings reported.'
+                      : `Verified with pyxform and ODK Validate (${result.warnings.length} ${
+                          result.warnings.length === 1 ? 'warning' : 'warnings'
+                        }).`
+                    : odkValidateState?.status === 'unavailable'
+                      ? `Validated with pyxform. ODK Validate service is unreachable (${
+                          odkValidateState.errorMessage || 'unavailable'
+                        }).`
+                      : result.warnings.length === 0
+                        ? 'No pyxform syntax errors or warnings were reported.'
+                        : `Validated with ${result.warnings.length} ${
+                            result.warnings.length === 1 ? 'warning' : 'warnings'
+                          }.`}
               </p>
             </div>
           </div>
@@ -204,9 +225,10 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 };
 
 const DiagnosticLocationLine: React.FC<{ item: DiagnosticItem }> = ({ item }) => {
-  if (!item.sheet && !item.row && !item.column) return null;
+  if (!item.sheet && item.row === undefined && !item.column && !item.source) return null;
 
   const parts: string[] = [];
+  if (item.source === 'odk-validate') parts.push('ODK Validate');
   if (item.sheet) parts.push(`Sheet: ${item.sheet}`);
   if (item.row !== undefined) parts.push(`Row: ${item.row}`);
   if (item.column) parts.push(`Column: ${item.column}`);

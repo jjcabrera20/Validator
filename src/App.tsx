@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ExternalLink,
   FileSpreadsheet,
@@ -7,7 +7,9 @@ import {
 } from 'lucide-react';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
 import { usePyxformWorker } from './hooks/usePyxformWorker';
+import { OdkValidateState } from './types/xlsform';
 import { transformXForm } from './utils/enketoTransform';
+import { isOdkValidateConfigured, runOdkValidate } from './utils/odkValidateClient';
 import {
   buildPreviewUrl,
   getInMemoryPreviewPayload,
@@ -59,6 +61,7 @@ export default function App() {
   }, [result, embedMode]);
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [odkValidateState, setOdkValidateState] = useState<OdkValidateState | null>(null);
 
   // Serve preview payloads to newly opened preview windows (same-origin)
   useEffect(() => {
@@ -121,6 +124,72 @@ export default function App() {
     };
   }, [result?.id, result?.success, result?.xml, result?.fileName, transformXslt]);
 
+  // Run deep JavaRosa validation via ODK Validate microservice when configured
+  useEffect(() => {
+    if (!result || !result.success || !result.xml || !isOdkValidateConfigured()) {
+      setOdkValidateState(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const currentId = result.id;
+
+    setOdkValidateState({
+      resultId: currentId,
+      status: 'running',
+      errors: [],
+      warnings: [],
+    });
+
+    void runOdkValidate(result.xml, result.fieldRowMap, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setOdkValidateState({
+          resultId: currentId,
+          status: res.valid ? 'passed' : 'failed',
+          errors: res.errors,
+          warnings: res.warnings,
+          durationMs: res.durationMs,
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setOdkValidateState({
+          resultId: currentId,
+          status: 'unavailable',
+          errors: [],
+          warnings: [],
+          errorMessage: err instanceof Error ? err.message : 'Service unavailable',
+        });
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [result?.id, result?.success, result?.xml, result?.fieldRowMap]);
+
+  const activeOdkValidate =
+    result && odkValidateState && odkValidateState.resultId === result.id
+      ? odkValidateState
+      : null;
+
+  const displayResult = useMemo(() => {
+    if (!result) return null;
+    if (!activeOdkValidate) return result;
+
+    const mergedErrors = [...result.errors, ...activeOdkValidate.errors];
+    const mergedWarnings = [...result.warnings, ...activeOdkValidate.warnings];
+    const effectiveSuccess =
+      result.success && activeOdkValidate.status !== 'failed' && mergedErrors.length === 0;
+
+    return {
+      ...result,
+      success: effectiveSuccess,
+      errors: mergedErrors,
+      warnings: mergedWarnings,
+    };
+  }, [result, activeOdkValidate]);
+
   const handleFileSelection = async (file: File | undefined | null) => {
     if (!file) return;
     const lower = file.name.toLowerCase();
@@ -149,9 +218,23 @@ export default function App() {
                 alt="KoboToolbox"
                 className="h-9 w-auto"
               />
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#001C5A] [text-wrap:balance]">
-                XLSForm validator
-              </h1>
+              <div className="space-y-1.5">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#001C5A] [text-wrap:balance]">
+                  XLSForm validator
+                </h1>
+                <p className="text-sm text-slate-600">
+                  New to building XLSForms?{' '}
+                  <a
+                    href="https://support.kobotoolbox.org/getting_started_xlsform.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-[#1D6FD6] hover:underline"
+                  >
+                    Read the KoboToolbox XLSForm guide
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </p>
+              </div>
             </div>
           )}
 
@@ -226,42 +309,46 @@ export default function App() {
           </div>
 
           {/* Validation Output Workspace */}
-          {result && (
+          {displayResult && (
             <div className="rounded-lg border border-slate-200 bg-white">
               {/* Metadata + Web Form Preview Action */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#001C5A]">
-                    <span className="truncate">{result.fileName}</span>
+                    <span className="truncate">{displayResult.fileName}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span>
-                      {result.success ? 'Valid XLSForm' : 'Validation Failed'}
+                      {activeOdkValidate?.status === 'running'
+                        ? 'Running ODK Validate...'
+                        : displayResult.success
+                          ? 'Valid XLSForm'
+                          : 'Validation Failed'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums">
-                      {result.durationMs} ms
+                      {displayResult.durationMs} ms
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums">
-                      {(result.fileSizeBytes / 1024).toFixed(1)} KB
+                      {(displayResult.fileSizeBytes / 1024).toFixed(1)} KB
                     </span>
-                    {!result.success && result.errors.length > 0 && (
+                    {!displayResult.success && displayResult.errors.length > 0 && (
                       <>
                         <span aria-hidden="true">·</span>
                         <span className="text-rose-700 font-medium">
-                          {result.errors.length}{' '}
-                          {result.errors.length === 1 ? 'error' : 'errors'}
-                          {result.errorsTruncated ? ' (cap reached)' : ''}
+                          {displayResult.errors.length}{' '}
+                          {displayResult.errors.length === 1 ? 'error' : 'errors'}
+                          {displayResult.errorsTruncated ? ' (cap reached)' : ''}
                         </span>
                       </>
                     )}
-                    {result.warnings.length > 0 && (
+                    {displayResult.warnings.length > 0 && (
                       <>
                         <span aria-hidden="true">·</span>
                         <span className="text-amber-700 font-medium">
-                          {result.warnings.length}{' '}
-                          {result.warnings.length === 1 ? 'warning' : 'warnings'}
+                          {displayResult.warnings.length}{' '}
+                          {displayResult.warnings.length === 1 ? 'warning' : 'warnings'}
                         </span>
                       </>
                     )}
@@ -274,11 +361,11 @@ export default function App() {
                     target="_blank"
                     rel="opener"
                     onClick={() => {
-                      if (result.xml) {
+                      if (displayResult.xml) {
                         savePreviewPayloadSync({
-                          id: result.id,
-                          fileName: result.fileName,
-                          xml: result.xml,
+                          id: displayResult.id,
+                          fileName: displayResult.fileName,
+                          xml: displayResult.xml,
                           createdAt: Date.now(),
                         });
                       }
@@ -297,7 +384,11 @@ export default function App() {
               </div>
 
               <div className="p-5">
-                <DiagnosticsPanel result={result} previewUrl={previewUrl} />
+                <DiagnosticsPanel
+                  result={displayResult}
+                  previewUrl={previewUrl}
+                  odkValidateState={activeOdkValidate}
+                />
               </div>
             </div>
           )}

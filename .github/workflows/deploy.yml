@@ -21,6 +21,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build
+        env:
+          VITE_ODK_VALIDATE_URL: ${{ vars.VITE_ODK_VALIDATE_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

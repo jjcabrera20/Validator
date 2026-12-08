@@ -849,6 +849,23 @@ def _collect_all_xlsform_errors(input_path, initial_exc, initial_tb):
     ))
     return errors[:MAX_COLLECTED_ERRORS], truncated
 
+def _build_field_row_map(input_path):
+    mapping = {}
+    ext = os.path.splitext(input_path)[1].lower()
+    try:
+        raw_wb = xls2json_backends.xls_to_dict(input_path) if ext == ".xls" else xls2json_backends.xlsx_to_dict(input_path)
+        survey_rows = raw_wb.get("survey") or []
+        excel_rows = _extract_sheet_row_numbers(input_path).get("survey") or []
+        exact = len(survey_rows) == len(excel_rows)
+        for i, row_data in enumerate(survey_rows):
+            nm = str(row_data.get("name", "") or "").strip()
+            if nm and nm not in mapping:
+                er = excel_rows[i] if exact else (excel_rows[i] if i < len(excel_rows) else i + 2)
+                mapping[nm] = er
+    except Exception:
+        pass
+    return mapping
+
 def compile_xlsform_file(input_path, output_path):
     sheet_stats = _inspect_sheets(input_path)
     collected_warnings = []
@@ -895,12 +912,15 @@ def compile_xlsform_file(input_path, output_path):
         except Exception:
             survey_json = None
 
+        field_row_map = _build_field_row_map(input_path)
+
         return json.dumps({
             "success": True,
             "xml": xml_output,
             "warnings": dedup_warnings,
             "errors": [],
             "errorsTruncated": False,
+            "fieldRowMap": field_row_map,
             "surveyJson": survey_json,
             "sheetStats": sheet_stats,
             "pyxformVersion": getattr(pyxform, "__version__", "unknown"),

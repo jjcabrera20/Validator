@@ -14,6 +14,7 @@ export interface DiagnosticItem {
   row?: number;
   column?: string;
   rawTraceback?: string;
+  source?: 'pyxform' | 'odk-validate';
 }
 
 export interface SheetStat {
@@ -32,6 +33,16 @@ export interface CompilationResult {
   warnings: DiagnosticItem[];
   errors: DiagnosticItem[];
   errorsTruncated?: boolean;
+  fieldRowMap?: Record<string, number>;
   sheetStats: SheetStat[];
   pyxformVersion?: string;
+}
+
+export interface OdkValidateState {
+  resultId: string;
+  status: 'idle' | 'running' | 'passed' | 'failed' | 'unavailable';
+  errors: DiagnosticItem[];
+  warnings: DiagnosticItem[];
+  durationMs?: number;
+  errorMessage?: string;
 }
